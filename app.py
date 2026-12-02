@@ -65,20 +65,28 @@ if archivo_pdf and api_key:
             )
         )
 
-        try:
-            respuesta = cliente_ia.models.generate_content(
-                model="gemini-3.8-flash",
-                contents=f"{instrucciones}\n\nPregunta del cliente: {pregunta}"
-            )
-        except Exception:
-            respuesta = cliente_ia.models.generate_content(
-                model="gemini-3.8-flash-lite",
-                contents=f"{instrucciones}\n\nPregunta del cliente: {pregunta}"
-            )
+        # Recortamos si el PDF es muy largo para evitar límites gratuitos
+        texto_seguro = st.session_state.contexto_negocio[:100000]
+        instrucciones_seguras = instrucciones.replace(st.session_state.contexto_negocio, texto_seguro)
 
-        with st.chat_message("assistant"):
-            st.markdown(respuesta.text)
-        st.session_state.mensajes.append({"role": "assistant", "content": respuesta.text})
+        respuesta = None
+        ultimo_error = ""
+        for modelo_prueba in ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite"]:
+            try:
+                respuesta = cliente_ia.models.generate_content(
+                    model=modelo_prueba,
+                    contents=f"{instrucciones_seguras}\n\nPregunta del cliente: {pregunta}"
+                )
+                break
+            except Exception as e:
+                ultimo_error = str(e)
+
+        if respuesta:
+            with st.chat_message("assistant"):
+                st.markdown(respuesta.text)
+            st.session_state.mensajes.append({"role": "assistant", "content": respuesta.text})
+        else:
+            st.error(f"No se pudo responder ahora. Detalle: {ultimo_error}")
 
 else:
     st.info("👈 Sube un archivo PDF en el menú de la izquierda para empezar.")
