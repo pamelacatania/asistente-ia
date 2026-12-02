@@ -8,10 +8,14 @@ st.set_page_config(page_title="Asistente IA para Comercios", page_icon="🤖")
 st.title("🤖 Asistente Virtual para tu Negocio")
 st.write("Sube tu catálogo o lista de precios en PDF y prueba cómo responde tu bot.")
 
-# 2. Barra lateral para configurar el negocio
+# 2. Leer la API Key oculta desde Secrets (o pedirla si no existe)
+api_key = st.secrets.get("GEMINI_API_KEY", "")
+
+# 3. Barra lateral para configurar el negocio
 with st.sidebar:
     st.header("Configuración del Comercio")
-    api_key = st.text_input("Tu API Key de Gemini:", type="password").strip()
+    if not api_key:
+        api_key = st.text_input("Tu API Key de Gemini:", type="password").strip()
     nombre_negocio = st.text_input("Nombre del negocio:", value="Mi Comercio")
     archivo_pdf = st.file_uploader("Sube tu lista de precios o info (PDF)", type="pdf")
 
@@ -23,7 +27,7 @@ def leer_pdf(archivo):
         texto += pagina.extract_text() or ""
     return texto
 
-# 3. Lógica principal del chat
+# 4. Lógica principal del chat
 if archivo_pdf and api_key:
     if "contexto_negocio" not in st.session_state:
         with st.spinner("Leyendo catálogo..."):
@@ -53,7 +57,6 @@ if archivo_pdf and api_key:
         {st.session_state.contexto_negocio}
         """
 
-        # Cliente configurado para aceptar claves AQ. y AIza
         cliente_ia = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -62,15 +65,21 @@ if archivo_pdf and api_key:
             )
         )
 
-        respuesta = cliente_ia.models.generate_content(
-            model="gemini-3.8-flash",
-
-            contents=f"{instrucciones}\n\nPregunta del cliente: {pregunta}"
-        )
+        try:
+            respuesta = cliente_ia.models.generate_content(
+                model="gemini-3.8-flash",
+                contents=f"{instrucciones}\n\nPregunta del cliente: {pregunta}"
+            )
+        except Exception:
+            respuesta = cliente_ia.models.generate_content(
+                model="gemini-3.8-flash-lite",
+                contents=f"{instrucciones}\n\nPregunta del cliente: {pregunta}"
+            )
 
         with st.chat_message("assistant"):
             st.markdown(respuesta.text)
         st.session_state.mensajes.append({"role": "assistant", "content": respuesta.text})
 
 else:
-    st.info("👈 Ingresa tu API Key y sube un archivo PDF en el menú de la izquierda para empezar.")
+    st.info("👈 Sube un archivo PDF en el menú de la izquierda para empezar.")
+
